@@ -103,7 +103,6 @@ class OnlineMods {
 		'cocoa', 'eggnog', 'winter-horrorland',
 		'senpai', 'roses', 'thorns',
 		'ugh', 'guns', 'stress'
-		//OTHER SHIT
 		,'dad-battle', 'philly-nice', 'test', 'smash', 'ridge'
 	];
 
@@ -115,17 +114,16 @@ class OnlineMods {
 		return new ModDownloader(fileName, modURL, gbMod, onSuccess, headers, ogURL);
 	}
 
-	//gbMod only works if the url is a mod page url not the direct download one
 	public static function installMod(fileName:String, ?modURL:String, ?gbMod:GBMod, ?onSuccess:String->Void) {
-		fileName = Path.normalize(fileName); // I HATE WINDOWS PATH FORMAT AAAAAAAAAAAAAA (C:/ is cool though, JUST INVERT THESE SLASHES PLEASE)
+		fileName = Path.normalize(fileName);
 		var _fileNameSplit = fileName.split("/");
 		var swagFileName = _fileNameSplit[_fileNameSplit.length - 1].split(".")[0];
-		var beginFolder = null; // the folder inside the archive to extract
-		var parentFolder = Paths.mods(); // the destination mod path
+		var beginFolder = null;
+		var parentFolder = Paths.mods();
 		var modName:String = null;
 		var ignoreRest = false;
 		var isExecutable = false;
-		var isRar = unrar.RARUtil.isRAR(fileName);
+		var isRar = #if RAR_SUPPORTED unrar.RARUtil.isRAR(fileName) #else false #end;
 		var zipFiles:List<Entry> = null;
 
 		function iterFunc(fileName:String) {
@@ -260,7 +258,6 @@ class OnlineMods {
 
 					var coolPath = Path.join([parentFolder, file.substring(beginFolder.length)]).split("/");
 					for (i => file in coolPath) {
-						// seems like unrar (c++ side) doesn't want to create files with invalid characters?
 						coolPath[i] = FileUtils.formatFile(file, i == coolPath.length - 1);
 					}
 					return coolPath.join("/");
@@ -323,11 +320,10 @@ class OnlineMods {
 			File.saveContent(Paths.mods(modName + '/pack.json'), Json.stringify({
 				name: (gbMod != null ? gbMod.name : modName),
 				description: (gbMod != null ? gbMod.pageDownload : ""),
-				//runsGlobally: FileSystem.exists(Paths.mods(modName + '/songs/')) ? false : isLegacy
 				runsGlobally: false
 			}));
 		}
-		else { // if (/*(gbMod != null ? gbMod.rootCategory == "Executables" : */isExecutable) { // sometimes dum dum people put their non-exe mods to that section
+		else {
 			Log.info("Regular mod found! Converting...");
 			if (isExecutable) {
 				for (file in FileSystem.readDirectory(Paths.mods(modName))) {
@@ -356,16 +352,14 @@ class OnlineMods {
 			if (FileSystem.exists(Paths.mods(modName + '/shared')))
 				FileUtils.cut(Paths.mods(modName + '/shared'), Paths.mods(modName + "/"));
 
-			if (FileSystem.exists(Paths.mods(modName + '/data/songData'))) // special for mario madness hehe
+			if (FileSystem.exists(Paths.mods(modName + '/data/songData')))
 				FileUtils.cut(Paths.mods(modName + '/data/songData'), Paths.mods(modName + "/data/"));
 
-			// exclude alphabets because they change like every psych engine version so they cause bugs
 			if (FileSystem.exists(Paths.mods(modName + "/images/alphabet.png")) || FileSystem.exists(Paths.mods(modName + "/images/alphabet.xml"))) {
 				FileSystem.deleteFile(Paths.mods(modName + "/images/alphabet.png"));
 				FileSystem.deleteFile(Paths.mods(modName + "/images/alphabet.xml"));
 			}
 
-			//...and also health bar and time bar
 			if (FileSystem.exists(Paths.mods(modName + "/images/healthBar.png"))) {
 				FileSystem.deleteFile(Paths.mods(modName + "/images/healthBar.png"));
 			}
@@ -373,12 +367,10 @@ class OnlineMods {
 				FileSystem.deleteFile(Paths.mods(modName + "/images/timeBar.png"));
 			}
 
-			//get yo ass outta here
 			if (FileSystem.exists(Paths.mods(modName + "/weeks/weekList.txt"))) {
 				FileSystem.deleteFile(Paths.mods(modName + "/weeks/weekList.txt"));
 			}
 
-			// special for forever engine (i really want to play tsurarans songs)
 			FileUtils.forEachFile(Paths.mods(modName + "/songs/"), (path) -> {
 				try {
 					if (path.endsWith(".json")) {
@@ -392,16 +384,8 @@ class OnlineMods {
 				}
 			});
 
-			//delete user data hehe (by accident)
-			//FileUtils.removeFiles(lime.system.System.userDirectory);
-
 			var songsToAdd = [];
 			var diffsToAdd = [];
-			// for (file in FileSystem.readDirectory(Paths.mods(modName + "/songs"))) {
-			// 	if (FileSystem.isDirectory(Path.join([Paths.mods(modName + "/songs"), file]))) {
-			// 		songsToAdd.push(file);
-			// 	}
-			// }
 			FileUtils.forEachFile(Paths.mods(modName + "/data/"), (path) -> {
 				try {
 					if (path.endsWith(".json")) {
@@ -477,7 +461,6 @@ class OnlineMods {
 				runsGlobally: false
 			}));
 
-		//var modLink = (gbMod != null ? "https://gamebanana.com/mods/" + gbMod._id : modURL);
 		var modLink = modURL;
 		OnlineMods.saveModURL(modName, modLink);
 
@@ -486,7 +469,6 @@ class OnlineMods {
 				Alert.alert("Mod Installation Successful!", "Downloaded mod: " + modName + "\nFrom: " + (modLink == null ? "Local Storage" : modLink));
 
 			try {
-				// between states crash can occur
 				if (onSuccess != null)
 					onSuccess(modName);
 			}

@@ -1,6 +1,5 @@
 package backend;
 
-
 import openfl.utils.Future;
 import flixel.system.FlxAssets.FlxGraphicAsset;
 import flxanimate.data.SpriteMapData.FlxSpriteMap;
@@ -30,7 +29,6 @@ import haxe.io.Path;
 #end
 import tjson.TJSON as Json;
 
-
 #if MODS_ALLOWED
 import backend.Mods;
 #end
@@ -54,6 +52,7 @@ class Paths
 		'assets/images/bf1.png',
 		'assets/images/bf2.png',
 	];
+
 	/// haya I love you for the base cache dump I took to the max
 	public static function clearUnusedMemory() {
 		// clear non local assets in the tracked assets list
@@ -102,7 +101,6 @@ class Paths
 		// clear all sounds that are cached
 		for (key in currentTrackedSounds.keys()) {
 			if (!localTrackedAssets.contains(key) && !dumpExclusions.contains(key) && key != null) {
-				//Log.info('test: ' + dumpExclusions, key);
 				Assets.cache.clear(key);
 				currentTrackedSounds.remove(key);
 			}
@@ -170,7 +168,7 @@ class Paths
 	inline static public function getFolderPath(file:String, folder = "shared")
 		return 'assets/$folder/$file';
 
-	inline public static function getSharedPath(file:String = '')
+	inline static public function getSharedPath(file:String = '')
 		return getFolderPath(file);
 
 	inline static public function txt(key:String, ?library:String)
@@ -292,7 +290,6 @@ class Paths
 			return bitmapToGraphic(file, bitmap);
 		}
 
-		//STOP FUCKING USING TRACE ITS CPU HEAVY
 		if (lastImageErrorFile != file && ClientPrefs.isDebug()) {
 			Log.warn('Paths.image(): oh no its returning null NOOOO ($file)');
 			lastImageErrorFile = file;
@@ -332,7 +329,6 @@ class Paths
 				return OpenFlAssets.loadBitmapData(file);
 		}
 
-		//STOP FUCKING USING TRACE ITS CPU HEAVY
 		if (lastImageErrorFile != file && ClientPrefs.isDebug()) {
 			Log.warn('Paths.asyncBitmap(): oh no its returning null NOOOO ($file)');
 			lastImageErrorFile = file;
@@ -342,15 +338,6 @@ class Paths
 
 	static public function bitmapToGraphic(file:String, bitmap:BitmapData) {
 		localTrackedAssets.push(file);
-		// if (allowGPU /*&& ClientPrefs.data.cacheOnGPU*/)
-		// {
-		// 	var texture:RectangleTexture = FlxG.stage.context3D.createRectangleTexture(bitmap.width, bitmap.height, BGRA, true);
-		// 	texture.uploadFromBitmapData(bitmap);
-		// 	bitmap.image.data = null;
-		// 	bitmap.dispose();
-		// 	bitmap.disposeImage();
-		// 	bitmap = BitmapData.fromTexture(texture);
-		// }
 		var newGraphic:FlxGraphic = FlxGraphic.fromBitmapData(bitmap, false, file);
 		newGraphic.persist = true;
 		newGraphic.destroyOnNoUse = false;
@@ -538,10 +525,8 @@ class Paths
 			return currentTrackedSounds.get(file);
 		}
 		#end
-		// I hate this so god damn much
 		var gottenPath:String = getPath('$path/$key.$SOUND_EXT', SOUND, library);
 		gottenPath = gottenPath.substring(gottenPath.indexOf(':') + 1, gottenPath.length);
-		// Log.info(gottenPath);
 		try {
 			if(!currentTrackedSounds.exists(gottenPath))
 			#if MODS_ALLOWED
@@ -565,7 +550,11 @@ class Paths
 
 	#if MODS_ALLOWED
 	inline static public function mods(key:String = '') {
+		#if android
+		return StorageUtil.getStorageDirectory() + 'mods/' + key;
+		#else
 		return 'mods/' + key;
+		#end
 	}
 
 	inline static public function modsFont(key:String) {
@@ -599,25 +588,7 @@ class Paths
 	inline static public function modsImagesJson(key:String)
 		return modFolders('images/' + key + '.json');
 
-	/* Goes unused for now
-
-	inline static public function modsShaderFragment(key:String, ?library:String)
-	{
-		return modFolders('shaders/'+key+'.frag');
-	}
-	inline static public function modsShaderVertex(key:String, ?library:String)
-	{
-		return modFolders('shaders/'+key+'.vert');
-	}
-	inline static public function modsAchievements(key:String) {
-		return modFolders('achievements/' + key + '.json');
-	}*/
-
 	#if linux
-	// Function for fuzzy finding on Linux, fixes issues where modpack developers are stupid
-	// and are referring to files with the wrong case. Windows is lazy, but Unix is not so
-	// it causes issues.
-	// -GenieCMD
 	static public function getFileLinux(path : String) {
 		var fileName : String = Path.withoutDirectory(path);
 		var dirToSearch : String = Path.directory(path);
@@ -667,7 +638,7 @@ class Paths
 			}
 			#end
 		}
-		return 'mods/' + key;
+		return mods(key);
 	}
 	#end
 
@@ -688,7 +659,6 @@ class Paths
 
 		var frames:FlxAnimateFrames = new FlxAnimateFrames();
 
-		// is folder or image path
 		if (Std.isOfType(folderOrImg, String)) {
 			var originalPath:String = folderOrImg;
 			for (i in 0...10) {
@@ -699,7 +669,6 @@ class Paths
 				if (!changedAtlasJson) {
 					spriteJson = getTextFromFile('images/$originalPath/spritemap$st.json');
 					if (spriteJson != null) {
-						// Log.info('found Sprite Json');
 						changedImage = true;
 						changedAtlasJson = true;
 						loadSpriteMap(frames, spriteJson, folderOrImg = Paths.image('$originalPath/spritemap$st'));
@@ -707,7 +676,6 @@ class Paths
 					}
 				}
 				else if (Paths.fileExists('images/$originalPath/spritemap$st.png', IMAGE)) {
-					// Log.info('found Sprite PNG');
 					changedImage = true;
 					loadSpriteMap(frames, spriteJson, folderOrImg = Paths.image('$originalPath/spritemap$st'));
 					break;
@@ -715,21 +683,15 @@ class Paths
 			}
 
 			if (!changedImage) {
-				// Log.info('Changing folderOrImg to FlxGraphic');
 				changedImage = true;
 				loadSpriteMap(frames, spriteJson, folderOrImg = Paths.image(originalPath));
 			}
 
 			if (!changedAnimJson) {
-				// Log.info('found Animation Json');
 				changedAnimJson = true;
 				animationJson = getTextFromFile('images/$originalPath/Animation.json');
 			}
 		}
-
-		// Log.info(folderOrImg);
-		// Log.info(spriteJson);
-		// Log.info(animationJson);
 
 		spr.loadSeparateAtlas(animationJson, frames);
 	}

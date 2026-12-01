@@ -9,16 +9,6 @@ import flixel.input.keyboard.FlxKey;
 
 class Controls
 {
-	//Keeping same use cases on stuff for it to be easier to understand/use
-	//I'd have removed it but this makes it a lot less annoying to use in my opinion
-
-	//You do NOT have to create these variables/getters for adding new keys,
-	//but you will instead have to use:
-	//   controls.justPressed("ui_up")   instead of   controls.UI_UP
-
-	//Dumb but easily usable code, or Smart but complicated? Your choice.
-	//Also idk how to use macros they're weird as fuck lol
-
 	// Pressed buttons (directions)
 	public var UI_UP_P(get, never):Bool;
 	public var UI_DOWN_P(get, never):Bool;
@@ -73,7 +63,6 @@ class Controls
 	private function get_NOTE_LEFT_R() return justReleased('note_left');
 	private function get_NOTE_RIGHT_R() return justReleased('note_right');
 
-
 	// Pressed buttons (others)
 	public var ACCEPT(get, never):Bool;
 	public var BACK(get, never):Bool;
@@ -90,16 +79,52 @@ class Controls
 	private function get_SIDEBAR() return justPressed('sidebar');
 	private function get_FAV() return justPressed('fav');
 
-	//Gamepad & Keyboard stuff
+	// Gamepad & Keyboard & Mobile stuff
 	public var keyboardBinds:Map<String, Array<FlxKey>>;
 	public var gamepadBinds:Map<String, Array<FlxGamepadInputID>>;
 	public var midiBinds:Map<String, Array<Int>>;
+
+	#if MOBILE_CONTROLS
+	public var mobileJustPressedMap:Map<String, Bool> = new Map();
+	public var mobilePressedMap:Map<String, Bool> = new Map();
+	public var mobileJustReleasedMap:Map<String, Bool> = new Map();
+
+	public function setMobileInput(action:String, isPressed:Bool):Void
+	{
+		var wasPressed:Bool = mobilePressedMap.get(action) == true;
+		if (isPressed)
+		{
+			mobilePressedMap.set(action, true);
+			if (!wasPressed)
+				mobileJustPressedMap.set(action, true);
+		}
+		else
+		{
+			mobilePressedMap.set(action, false);
+			if (wasPressed)
+				mobileJustReleasedMap.set(action, true);
+		}
+	}
+
+	public function clearMobileFrameInputs():Void
+	{
+		for (k in mobileJustPressedMap.keys())
+			mobileJustPressedMap.set(k, false);
+		for (k in mobileJustReleasedMap.keys())
+			mobileJustReleasedMap.set(k, false);
+	}
+	#end
 
 	public function justPressed(key:String)
 	{
 		if (moodyBlues != null && moodyBlues.ALLOWED_BINDS.contains(key)) {
 			return moodyBlues.pressedKeys.get(key) == JUST_PRESSED;
 		}
+
+		#if MOBILE_CONTROLS
+		if (mobileJustPressedMap.get(key) == true)
+			return true;
+		#end
 
 		var result:Bool = (FlxG.keys.anyJustPressed(keyboardBinds[key]) == true);
 		
@@ -120,6 +145,11 @@ class Controls
 			return status == PRESSED || status == JUST_PRESSED;
 		}
 
+		#if MOBILE_CONTROLS
+		if (mobilePressedMap.get(key) == true)
+			return true;
+		#end
+
 		var result:Bool = (FlxG.keys.anyPressed(keyboardBinds[key]) == true);
 		if(result) controllerMode = false;
 		else {
@@ -137,6 +167,11 @@ class Controls
 			var status = moodyBlues.pressedKeys.get(key);
 			return status == JUST_RELEASED;
 		}
+
+		#if MOBILE_CONTROLS
+		if (mobileJustReleasedMap.get(key) == true)
+			return true;
+		#end
 
 		var result:Bool = (FlxG.keys.anyJustReleased(keyboardBinds[key]) == true);
 		if(result) controllerMode = false;

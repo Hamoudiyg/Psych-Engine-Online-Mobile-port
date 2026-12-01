@@ -11,27 +11,9 @@ import openfl.display.ShaderParameterType;
  * An wrapper for Flixel/OpenFL's shaders, which takes fragment and vertex source
  * in the constructor instead of using macros, so it can be provided data
  * at runtime (for example, when using mods).
- * 
- * HOW TO USE:
- * 1. Create an instance of this class, passing the text of the `.frag` and `.vert` files.
- *    Note that you can set either of these to null (making them both null would make the shader do nothing???).
- * 2. Use `flxSprite.shader = runtimeShader` to apply the shader to the sprite.
- * 3. Use `runtimeShader.setFloat()`, `setBool()`, etc. to modify any uniforms.
- * 
- * @author MasterEric
- * @see https://github.com/openfl/openfl/blob/develop/src/openfl/utils/_internal/ShaderMacro.hx
- * @see https://dixonary.co.uk/blog/shadertoy
  */
 class FlxRuntimeShader extends FlxShader
 {
-	#if FLX_DRAW_QUADS
-	// We need to add stuff from FlxGraphicsShader too!
-	#else
-	// Only stuff from openfl.display.Shader is needed
-	#end
-	// These variables got copied from openfl.display.GraphicsShader
-	// and from flixel.graphics.tile.FlxGraphicsShader,
-	// and probably won't change ever.
 	static final BASE_VERTEX_HEADER:String = "
 		#pragma version
 
@@ -75,7 +57,6 @@ class FlxRuntimeShader extends FlxShader
 	"
 
 	#if FLX_DRAW_QUADS
-	// Add on more stuff!
 	+ "
 		uniform bool hasTransform;
 		uniform bool hasColorTransform;
@@ -109,7 +90,6 @@ class FlxRuntimeShader extends FlxShader
 		}
 	";
 	#else
-	// No additional data.
 	;
 	#end
 	static final BASE_FRAGMENT_BODY:String = "
@@ -122,7 +102,7 @@ class FlxRuntimeShader extends FlxShader
 			colorMultiplier[0][0] = openfl_ColorMultiplierv.x;
 			colorMultiplier[1][1] = openfl_ColorMultiplierv.y;
 			colorMultiplier[2][2] = openfl_ColorMultiplierv.z;
-			colorMultiplier[3][3] = 1.0; // openfl_ColorMultiplierv.w;
+			colorMultiplier[3][3] = 1.0;
 			color = clamp (openfl_ColorOffsetv + (color * colorMultiplier), 0.0, 1.0);
 			if (color.a > 0.0) {
 				gl_FragColor = vec4 (color.rgb * color.a * openfl_Alphav, color.a * openfl_Alphav);
@@ -190,13 +170,7 @@ class FlxRuntimeShader extends FlxShader
 
 	private var _glslVersion:Int;
 
-	/**
-	 * Constructs a GLSL shader.
-	 * @param fragmentSource The fragment shader source.
-	 * @param vertexSource The vertex shader source.
-	 * Note you also need to `initialize()` the shader MANUALLY! It can't be done automatically.
-	 */
-	public function new(fragmentSource:String = null, vertexSource:String = null, glslVersion:Int = 120):Void
+	public function new(fragmentSource:String = null, vertexSource:String = null, glslVersion:Int = #if mobile 100 #else 120 #end):Void
 	{
 		_glslVersion = glslVersion;
 
@@ -223,28 +197,26 @@ class FlxRuntimeShader extends FlxShader
 		}
 
 		@:privateAccess {
-			// This tells the shader that the glVertexSource/glFragmentSource have been updated.
 			__glSourceDirty = true;
-			// This tells the shader that the shader properties are NOT reflected on this class automatically.
 			__isGenerated = false;
 		}
 
 		super();
 	}
-	
-	/**
-	 * Replace the `#pragma header` and `#pragma body` with the fragment shader header and body.
-	 */
+
 	function processFragmentSource(input:String):String
 	{
 		var result = StringTools.replace(input, PRAGMA_HEADER, BASE_FRAGMENT_HEADER);
 		result = StringTools.replace(result, PRAGMA_BODY, BASE_FRAGMENT_BODY);
+		#if mobile
+		if (result.indexOf("precision ") == -1 && result.indexOf("#pragma precision") == -1)
+		{
+			result = "precision mediump float;\n" + result;
+		}
+		#end
 		return result;
 	}
 
-	/**
-	 * Replace the `#pragma header` and `#pragma body` with the vertex shader header and body.
-	 */
 	function processVertexSource(input:String):String
 	{
 		var result = StringTools.replace(input, PRAGMA_HEADER, BASE_VERTEX_HEADER);
@@ -264,95 +236,100 @@ class FlxRuntimeShader extends FlxShader
 				";
 	}
 
-	/**
-	 * The parent function that initializes the shader.
-	 * This is done to add the `#version` shader directive.
-	 */
 	private override function __initGL():Void
 	{
-		if (__glSourceDirty || __paramBool == null)
+		try
 		{
-			__glSourceDirty = false;
-			program = null;
+			if (__glSourceDirty || __paramBool == null)
+			{
+				__glSourceDirty = false;
+				program = null;
 
-			__inputBitmapData = new Array();
-			__paramBool = new Array();
-			__paramFloat = new Array();
-			__paramInt = new Array();
+				__inputBitmapData = new Array();
+				__paramBool = new Array();
+				__paramFloat = new Array();
+				__paramInt = new Array();
 
-			__processGLData(glVertexSource, "attribute");
-			__processGLData(glVertexSource, "uniform");
-			__processGLData(glFragmentSource, "uniform");
+				__processGLData(glVertexSource, "attribute");
+				__processGLData(glVertexSource, "uniform");
+				__processGLData(glFragmentSource, "uniform");
+			}
+
+			@:privateAccess
+			if (__context != null && program == null)
+			{
+				var gl = __context.gl;
+
+				var precisionHeaders = buildPrecisionHeaders();
+				var versionHeader = '#version ${_glslVersion}\n';
+
+				var vertex = StringTools.replace(glVertexSource, PRAGMA_PRECISION, precisionHeaders);
+				vertex = StringTools.replace(vertex, PRAGMA_VERSION, versionHeader);
+				var fragment = StringTools.replace(glFragmentSource, PRAGMA_PRECISION, precisionHeaders);
+				fragment = StringTools.replace(fragment, PRAGMA_VERSION, versionHeader);
+
+				#if mobile
+				vertex = StringTools.replace(vertex, "#version 120", "#version 100");
+				fragment = StringTools.replace(fragment, "#version 120", "#version 100");
+				#end
+
+				var id = vertex + fragment;
+
+				if (__context.__programs.exists(id)) {
+					program = __context.__programs.get(id);
+				} else {
+					program = __context.createProgram(GLSL);
+					program.__glProgram = __createGLProgram(vertex, fragment);
+					__context.__programs.set(id, program);
+				}
+
+				if (program != null) {
+					glProgram = program.__glProgram;
+
+					for (input in __inputBitmapData) {
+						if (input.__isUniform) {
+							input.index = gl.getUniformLocation(glProgram, input.name);
+						} else {
+							input.index = gl.getAttribLocation(glProgram, input.name);
+						}
+					}
+
+					for (parameter in __paramBool) {
+						if (parameter.__isUniform) {
+							parameter.index = gl.getUniformLocation(glProgram, parameter.name);
+						} else {
+							parameter.index = gl.getAttribLocation(glProgram, parameter.name);
+						}
+					}
+
+					for (parameter in __paramFloat) {
+						if (parameter.__isUniform) {
+							parameter.index = gl.getUniformLocation(glProgram, parameter.name);
+						} else {
+							parameter.index = gl.getAttribLocation(glProgram, parameter.name);
+						}
+					}
+
+					for (parameter in __paramInt) {
+						if (parameter.__isUniform) {
+							parameter.index = gl.getUniformLocation(glProgram, parameter.name);
+						} else {
+							parameter.index = gl.getAttribLocation(glProgram, parameter.name);
+						}
+					}
+				}
+			}
 		}
-
-		@:privateAccess
-		if (__context != null && program == null)
+		catch (e:Dynamic)
 		{
-			var gl = __context.gl;
-
-			var precisionHeaders = buildPrecisionHeaders();
-			var versionHeader = '#version ${_glslVersion}\n';
-
-			var vertex = StringTools.replace(glVertexSource, PRAGMA_PRECISION, precisionHeaders);
-			vertex = StringTools.replace(vertex, PRAGMA_VERSION, versionHeader);
-			var fragment = StringTools.replace(glFragmentSource, PRAGMA_PRECISION, precisionHeaders);
-			fragment = StringTools.replace(fragment, PRAGMA_VERSION, versionHeader);
-			
-			var id = vertex + fragment;
-
-			if (__context.__programs.exists(id)) {
-				// Use the existing program if it has been compiled.
-				program = __context.__programs.get(id);
-			} else {
-				// Build the program.
-				program = __context.createProgram(GLSL);
-				program.__glProgram = __createGLProgram(vertex, fragment);
-				__context.__programs.set(id, program);
-			}
-
-			if (program != null) {
-				glProgram = program.__glProgram;
-
-				// Map attributes for each type.
-
-				for (input in __inputBitmapData) {
-					if (input.__isUniform) {
-						input.index = gl.getUniformLocation(glProgram, input.name);
-					} else {
-						input.index = gl.getAttribLocation(glProgram, input.name);
-					}
-				}
-
-				for (parameter in __paramBool) {
-					if (parameter.__isUniform) {
-						parameter.index = gl.getUniformLocation(glProgram, parameter.name);
-					} else {
-						parameter.index = gl.getAttribLocation(glProgram, parameter.name);
-					}
-				}
-
-				for (parameter in __paramFloat) {
-					if (parameter.__isUniform) {
-						parameter.index = gl.getUniformLocation(glProgram, parameter.name);
-					} else {
-						parameter.index = gl.getAttribLocation(glProgram, parameter.name);
-					}
-				}
-
-				for (parameter in __paramInt) {
-					if (parameter.__isUniform) {
-						parameter.index = gl.getUniformLocation(glProgram, parameter.name);
-					} else {
-						parameter.index = gl.getAttribLocation(glProgram, parameter.name);
-					}
-				}
-			}
+			Log.warn('FlxRuntimeShader.__initGL() failed safely: $e');
+			program = null;
+			glProgram = null;
 		}
 	}
 
 	private var __fieldList:Array<String> = null;
 	private function thisHasField(name:String) {
-		// Reflect.hasField(this, name) is REALLY expensive so we use a cache.
 		if (__fieldList == null) {
 			__fieldList = Reflect.fields(this)
 				.concat(Type.getInstanceFields(Type.getClass(this)));
@@ -360,11 +337,6 @@ class FlxRuntimeShader extends FlxShader
 		return __fieldList.indexOf(name) != -1;
 	}
 
-	/**
-	 * The parent function that initializes the shader.
-	 * This is done because some shader fields (such as `bitmap`) have to automatically propagate from the shader,
-	 * but others may not exist or be properties rather than fields.
-	 */
 	private override function __processGLData(source:String, storageType:String):Void
 	{
 		var position;
@@ -379,10 +351,12 @@ class FlxRuntimeShader extends FlxShader
 
 		@:privateAccess
 		while (regex.matchSub(source, lastMatch)) {
+			position = regex.matchedPos();
 			type = regex.matched(1);
 			name = regex.matched(2);
 
 			if (StringTools.startsWith(name, "gl_")) {
+				lastMatch = position.pos + position.len;
 				continue;
 			}
 
@@ -514,15 +488,10 @@ class FlxRuntimeShader extends FlxShader
 				}
 			}
 
-			position = regex.matchedPos();
 			lastMatch = position.pos + position.len;
 		}
 	}
-	/**
-	 * Modify a float parameter of the shader.
-	 * @param name The name of the parameter to modify.
-	 * @param value The new value to use.
-	 */
+
 	public function setFloat(name:String, value:Float):Void
 	{
 		var prop:ShaderParameter<Float> = Reflect.field(this.data, name);
@@ -535,11 +504,6 @@ class FlxRuntimeShader extends FlxShader
 		prop.value = [value];
 	}
 
-	/**
-	 * Modify a float array parameter of the shader.
-	 * @param name The name of the parameter to modify.
-	 * @param value The new value to use.
-	 */
 	public function setFloatArray(name:String, value:Array<Float>):Void
 	{
 		var prop:ShaderParameter<Float> = Reflect.field(this.data, name);
@@ -551,11 +515,6 @@ class FlxRuntimeShader extends FlxShader
 		prop.value = value;
 	}
 
-	/**
-	 * Modify an integer parameter of the shader.
-	 * @param name The name of the parameter to modify.
-	 * @param value The new value to use.
-	 */
 	public function setInt(name:String, value:Int):Void
 	{
 		var prop:ShaderParameter<Int> = Reflect.field(this.data, name);
@@ -567,11 +526,6 @@ class FlxRuntimeShader extends FlxShader
 		prop.value = [value];
 	}
 
-	/**
-	 * Modify an integer array parameter of the shader.
-	 * @param name The name of the parameter to modify.
-	 * @param value The new value to use.
-	 */
 	public function setIntArray(name:String, value:Array<Int>):Void
 	{
 		var prop:ShaderParameter<Int> = Reflect.field(this.data, name);
@@ -583,11 +537,6 @@ class FlxRuntimeShader extends FlxShader
 		prop.value = value;
 	}
 
-	/**
-	 * Modify a boolean parameter of the shader.
-	 * @param name The name of the parameter to modify.
-	 * @param value The new value to use.
-	 */
 	public function setBool(name:String, value:Bool):Void
 	{
 		var prop:ShaderParameter<Bool> = Reflect.field(this.data, name);
@@ -599,11 +548,6 @@ class FlxRuntimeShader extends FlxShader
 		prop.value = [value];
 	}
 
-	/**
-	 * Modify a boolean array parameter of the shader.
-	 * @param name The name of the parameter to modify.
-	 * @param value The new value to use.
-	 */
 	public function setBoolArray(name:String, value:Array<Bool>):Void
 	{
 		var prop:ShaderParameter<Bool> = Reflect.field(this.data, name);
@@ -615,11 +559,6 @@ class FlxRuntimeShader extends FlxShader
 		prop.value = value;
 	}
 
-	/**
-	 * Set or modify a sampler2D input of the shader.
-	 * @param name The name of the shader input to modify.
-	 * @param value The texture to use as the sampler2D input.
-	 */
 	public function setSampler2D(name:String, value:BitmapData)
 	{
 		var prop:ShaderInput<BitmapData> = Reflect.field(this.data, name);
@@ -631,10 +570,6 @@ class FlxRuntimeShader extends FlxShader
 		prop.input = value;
 	}
 
-	/**
-	 * Retrieve a float parameter of the shader.
-	 * @param name The name of the parameter to retrieve.
-	 */
 	public function getFloat(name:String):Null<Float>
 	{
 		var prop:ShaderParameter<Float> = Reflect.field(this.data, name);
@@ -646,10 +581,6 @@ class FlxRuntimeShader extends FlxShader
 		return prop.value[0];
 	}
 
-	/**
-	 * Retrieve a float array parameter of the shader.
-	 * @param name The name of the parameter to retrieve.
-	 */
 	public function getFloatArray(name:String):Null<Array<Float>>
 	{
 		var prop:ShaderParameter<Float> = Reflect.field(this.data, name);
@@ -661,10 +592,6 @@ class FlxRuntimeShader extends FlxShader
 		return prop.value;
 	}
 
-	/**
-	 * Retrieve an integer parameter of the shader.
-	 * @param name The name of the parameter to retrieve.
-	 */
 	public function getInt(name:String):Null<Int>
 	{
 		var prop:ShaderParameter<Int> = Reflect.field(this.data, name);
@@ -676,10 +603,6 @@ class FlxRuntimeShader extends FlxShader
 		return prop.value[0];
 	}
 
-	/**
-	 * Retrieve an integer array parameter of the shader.
-	 * @param name The name of the parameter to retrieve.
-	 */
 	public function getIntArray(name:String):Null<Array<Int>>
 	{
 		var prop:ShaderParameter<Int> = Reflect.field(this.data, name);
@@ -691,10 +614,6 @@ class FlxRuntimeShader extends FlxShader
 		return prop.value;
 	}
 
-	/**
-	 * Retrieve a boolean parameter of the shader.
-	 * @param name The name of the parameter to retrieve.
-	 */
 	public function getBool(name:String):Null<Bool>
 	{
 		var prop:ShaderParameter<Bool> = Reflect.field(this.data, name);
@@ -706,10 +625,6 @@ class FlxRuntimeShader extends FlxShader
 		return prop.value[0];
 	}
 
-	/**
-	 * Retrieve a boolean array parameter of the shader.
-	 * @param name The name of the parameter to retrieve.
-	 */
 	public function getBoolArray(name:String):Null<Array<Bool>>
 	{
 		var prop:ShaderParameter<Bool> = Reflect.field(this.data, name);

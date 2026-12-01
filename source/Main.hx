@@ -3,7 +3,9 @@ package;
 import flixel.addons.transition.FlxTransitionableState;
 import online.GameClient;
 import states.MainMenuState;
+#if windows
 import externs.WinAPI;
+#end
 import haxe.Exception;
 import flixel.graphics.FlxGraphic;
 
@@ -87,8 +89,9 @@ class Main extends Sprite
 	public static function main():Void
 	{
 		hscript.Interp.importRedirects = online.backend.Deflection.CLASS_ALIASES.copy();
-        hscript.Config.IMPORT_BLACKLIST = online.backend.Deflection.classPathsBlacklist.copy();
+		hscript.Config.IMPORT_BLACKLIST = online.backend.Deflection.classPathsBlacklist.copy();
 
+		#if (!android && !ios)
 		// cpp.vm.Profiler.start("profiler.txt");
 		if (Path.normalize(Sys.getCwd()) != Path.normalize(lime.system.System.applicationDirectory)) {
 			Sys.setCwd(lime.system.System.applicationDirectory);
@@ -102,6 +105,9 @@ class Main extends Sprite
 				Sys.exit(1);
 			}
 		}
+		#elseif android
+		StorageUtil.init();
+		#end
 		
 		// Lib.current.addChild(view3D = new online.away.View3DHandler());
 		var alertSprite = new online.gui.Alert();
@@ -176,26 +182,21 @@ class Main extends Sprite
 		#if hl
 		sys.ssl.Socket.DEFAULT_VERIFY_CERT = false;
 		#end
-
-		// #if windows
-		// @:cppInclude("timeapi.h")
-		// @:cppCode("timeBeginPeriod(1);")
-		// #end
 	
 		#if LUA_ALLOWED Lua.set_callbacks_function(cpp.Callable.fromStaticFunction(psychlua.CallbackHandler.call)); #end
 		Controls.instance = new Controls();
 		ClientPrefs.loadDefaultKeys();
 		addChild(new FunkinFlxGame(game.width, game.height, game.initialState, #if (flixel < "5.0.0") game.zoom, #end game.framerate, game.framerate, game.skipSplash, game.startFullscreen));
 		
-		#if !mobile
 		fpsVar = new FPS(10, 3, 0xFFFFFF);
 		addChild(fpsVar);
+		#if !mobile
 		Lib.current.stage.align = "tl";
 		Lib.current.stage.scaleMode = StageScaleMode.NO_SCALE;
+		#end
 		if(fpsVar != null) {
 			fpsVar.visible = ClientPrefs.data.showFPS;
 		}
-		#end
 
 		#if linux
 		Lib.current.stage.window.setIcon(Image.fromFile("icon.png"));
@@ -238,7 +239,6 @@ class Main extends Sprite
 		#if CHECK_FOR_UPDATES
 		if (ClientPrefs.data.checkForUpdates) {
 			Log.info('checking for update');
-			// should've done that earlier
 			var response = new online.http.HTTPClient("https://api.github.com/repos/Snirozu/Funkin-Psych-Online/releases/latest").request();
 			Main.repoHost = 'github';
 
@@ -280,13 +280,10 @@ class Main extends Sprite
 							var updateTitle = '';
 							switch (i) {
 								case 0:
-									// api breaking functionality or overhauls
 									updateTitle = 'HUGE update';
 								case 1:
-									// new features with non breaking changes
 									updateTitle = 'major version';
 								default:
-									// bug fixes and patches
 									updateTitle = 'minor version';
 							}
 							Main.wankyUpdate = 'A new ${updateTitle} is available!\n(Click here to update)';
@@ -326,7 +323,6 @@ class Main extends Sprite
 			}
 		}, 60, _ -> {}); // ping the server every minute
 		
-		//for some reason only cancels 2 downloads
 		Lib.application.window.onClose.add(() -> {
 			#if DISCORD_ALLOWED
 			DiscordClient.shutdown();
@@ -339,6 +335,7 @@ class Main extends Sprite
 			online.network.Auth.saveClose();
 		});
 
+		#if !mobile
 		Lib.application.window.onDropFile.add(path -> {
 			if (FileSystem.isDirectory(path))
 				return;
@@ -354,6 +351,7 @@ class Main extends Sprite
 				});
 			}
 		});
+		#end
 
 		// clear messages before the current state gets destroyed and replaced with another
 		FlxG.signals.preStateSwitch.add(() -> {
@@ -390,7 +388,7 @@ class Main extends Sprite
 
 	static function resetSpriteCache(sprite:Sprite):Void {
 		@:privateAccess {
-		        sprite.__cacheBitmap = null;
+			sprite.__cacheBitmap = null;
 			sprite.__cacheBitmapData = null;
 		}
 	}
@@ -411,7 +409,12 @@ class Main extends Sprite
 		dateNow = dateNow.replace(" ", "_");
 		dateNow = dateNow.replace(":", "'");
 
-		path = "./crash/" + "PsychEngine_" + dateNow + ".txt";
+		#if android
+		var crashDir:String = StorageUtil.getStorageDirectory() + "crash/";
+		#else
+		var crashDir:String = "./crash/";
+		#end
+		path = crashDir + "PsychEngine_" + dateNow + ".txt";
 
 		alertMsg += exc + "\n";
 		daError += CallStack.toString(callStack) + "\n";
@@ -429,8 +432,8 @@ class Main extends Sprite
 
 		Log.error(alertMsg);
 
-		if (!FileSystem.exists("./crash/"))
-			FileSystem.createDirectory("./crash/");
+		if (!FileSystem.exists(crashDir))
+			FileSystem.createDirectory(crashDir);
 		File.saveContent(path, alertMsg);
 		Log.info("Crash dump saved in " + Path.normalize(path));
 		
@@ -444,7 +447,7 @@ class Main extends Sprite
 					daFile = file;
 					if (s != null && daFile != null && daFile.startsWith('lumod/LuaScriptClass'))
 						switch (s) {
-							case Method(cname, meth): // haxe has meth confirm?
+							case Method(cname, meth):
 								if (cname != null)
 									daFile = cname.replace('.', '/') + ".hx";
 							default:
@@ -467,28 +470,28 @@ class Main extends Sprite
 					alertMsg += "\nDo you wish to report this error on GitHub?";
 					alertMsg += "\nPress Yes to draft a new GitHub bug report";
 					alertMsg += "\nPress No to jump into the origin error point (on GitHub)";
-					WinAPI.ask("Uncaught Exception!", alertMsg, () -> { // yes
+					WinAPI.ask("Uncaught Exception!", alertMsg, () -> {
 						final version = '${Main.PSYCH_ONLINE_VERSION} ([$GIT_COMMIT]($cookUrl))';
 						FlxG.openURL('https://github.com/Snirozu/Funkin-Psych-Online/issues/new?template=bugs.yml&title=${StringTools.urlEncode('Exception: ${exc}')}&terminal=${StringTools.urlEncode(daError)}&version=${StringTools.urlEncode(version)}');
-					}, () -> { // no
+					}, () -> {
 						FlxG.openURL(cookUrl);
 					});
 				case 'codeberg':
 					alertMsg += "\nDo you wish to report this error on Codeberg?";
 					alertMsg += "\nPress Yes to draft a new Codeberg bug report";
 					alertMsg += "\nPress No to jump into the origin error point (on Codeberg)";
-					WinAPI.ask("Uncaught Exception!", alertMsg, () -> { // yes
+					WinAPI.ask("Uncaught Exception!", alertMsg, () -> {
 						daError += '\nVersion: ${Main.PSYCH_ONLINE_VERSION} ([$GIT_COMMIT]($cookUrl))';
 						FlxG.openURL('https://codeberg.org/Snirozu/Funkin-Psych-Online/issues/new?title=${StringTools.urlEncode('Exception: ${exc}')}&body=${StringTools.urlEncode(daError)}');
-					}, () -> { // no
+					}, () -> {
 						FlxG.openURL(cookUrl);
 					});
 				default:
 					alertMsg += "\nDo you wish to view the logs of this crash?";
 					alertMsg += "\nPress Yes to open the logs in your default text editor";
-					WinAPI.ask("Uncaught Exception!", alertMsg, () -> { // yes
+					WinAPI.ask("Uncaught Exception!", alertMsg, () -> {
 						Sys.command('start ' + path);
-					}, () -> { // no
+					}, () -> {
 
 					});
 			}

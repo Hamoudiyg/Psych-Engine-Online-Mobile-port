@@ -41,7 +41,7 @@ class Mods
 	inline public static function getGlobalMods()
 		return globalMods;
 
-	inline public static function pushGlobalMods() // prob a better way to do this but idc
+	inline public static function pushGlobalMods()
 	{
 		globalMods = [];
 		for(mod in parseList().enabled)
@@ -68,7 +68,7 @@ class Mods
 		#end
 		return list;
 	}
-	
+
 	inline public static function mergeAllTextsNamed(path:String, defaultDirectory:String = null, allowDuplicates:Bool = false)
 	{
 		if(defaultDirectory == null) defaultDirectory = Paths.getPreloadPath();
@@ -107,18 +107,15 @@ class Mods
 		#if MODS_ALLOWED
 		if(mods)
 		{
-			// Global mods first
 			for(mod in Mods.getGlobalMods())
 			{
 				var folder:String = Paths.mods(mod + '/' + fileToFind);
 				if(FileSystem.exists(folder)) foldersToCheck.push(folder);
 			}
 
-			// Then "PsychEngine/mods/" main folder
 			var folder:String = Paths.mods(fileToFind);
-			if(FileSystem.exists(folder)) foldersToCheck.push(Paths.mods(fileToFind));
+			if(FileSystem.exists(folder)) foldersToCheck.push(folder);
 
-			// And lastly, the loaded mod's folder
 			if(Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0)
 			{
 				var folder:String = Paths.mods(Mods.currentModDirectory + '/' + fileToFind);
@@ -151,6 +148,15 @@ class Mods
 		return null;
 	}
 
+	private static function getModsListPath():String
+	{
+		#if android
+		return Paths.mods('modsList.txt');
+		#else
+		return 'modsList.txt';
+		#end
+	}
+
 	public static var updatedOnState:Bool = false;
 	inline public static function parseList(?sortByPriority:Bool = false):ModsList {
 		if(!updatedOnState) updateModList();
@@ -159,10 +165,11 @@ class Mods
 		#if MODS_ALLOWED
 		try {
 			final toSortModList:Array<Dynamic> = sortByPriority ? [] : null;
+			var listPath:String = getModsListPath();
+			var lines:Array<String> = #if sys (FileSystem.exists(listPath) ? CoolUtil.coolTextFile(listPath) : []) #else CoolUtil.coolTextFile(listPath) #end;
 
-			for (mod in CoolUtil.coolTextFile('modsList.txt'))
+			for (mod in lines)
 			{
-				//Log.info('Mod: $mod');
 				if(mod.trim().length < 1) continue;
 
 				var dat = mod.split("|");
@@ -193,19 +200,6 @@ class Mods
 					return v;
 				}
 
-				function getModName(folder:String, pack:Dynamic):String {
-					if(pack != null) {
-						if((pack?.name ?? '').trim().length > 0)
-						{
-							if(pack.name != 'Name')
-								return pack.name;
-							else
-								return pack.folder;
-						}
-					}
-					return folder;
-				}
-
 				toSortModList.sort((a:Array<Dynamic>, b:Array<Dynamic>) -> {
 					final modA = getPackCached(a[0]);
 					final modB = getPackCached(b[0]);
@@ -218,9 +212,6 @@ class Mods
 						return (b[1] == true ? 1 : 0) - (a[1] == true ? 1 : 0);
 					}
 
-					// final modACharCode = getModName(a[0], modA).trim().toLowerCase().charCodeAt(0);
-					// final modBCharCode = getModName(b[0], modB).trim().toLowerCase().charCodeAt(0);
-					// return modBCharCode < modACharCode ? 1 : -1;
 					return 0;
 				});
 
@@ -244,38 +235,37 @@ class Mods
 	
 	private static function updateModList()
 	{
-		#if MODS_ALLOWED
-		// Find all that are already ordered
+		#if (MODS_ALLOWED && sys)
+		var listPath:String = getModsListPath();
 		var list:Array<Array<Dynamic>> = [];
 		var added:Array<String> = [];
 		try {
-			for (mod in CoolUtil.coolTextFile('modsList.txt'))
-			{
-				var dat:Array<String> = mod.split("|");
-				var folder:String = dat[0];
-				if(folder.trim().length > 0 && FileSystem.exists(Paths.mods(folder)) && FileSystem.isDirectory(Paths.mods(folder)) && !added.contains(folder))
+			if (FileSystem.exists(listPath)) {
+				for (mod in CoolUtil.coolTextFile(listPath))
 				{
-					added.push(folder);
-					list.push([folder, (dat[1] == "1")]);
+					var dat:Array<String> = mod.split("|");
+					var folder:String = dat[0];
+					if(folder.trim().length > 0 && FileSystem.exists(Paths.mods(folder)) && FileSystem.isDirectory(Paths.mods(folder)) && !added.contains(folder))
+					{
+						added.push(folder);
+						list.push([folder, (dat[1] == "1")]);
+					}
 				}
 			}
 		} catch(e) {
 			Log.error(e);
 		}
 		
-		// Scan for folders that aren't on modsList.txt yet
 		for (folder in getModDirectories())
 		{
 			if(folder.trim().length > 0 && FileSystem.exists(Paths.mods(folder)) && FileSystem.isDirectory(Paths.mods(folder)) &&
 			!ignoreModFolders.contains(folder.toLowerCase()) && !added.contains(folder))
 			{
 				added.push(folder);
-				list.push([folder, true]); //i like it false by default. -bb //Well, i like it True! -Shadow Mario (2022)
-				//Shadow Mario (2023): What the fuck was bb thinking
+				list.push([folder, true]);
 			}
 		}
 
-		// Now save file
 		var fileStr:String = '';
 		for (values in list)
 		{
@@ -283,9 +273,8 @@ class Mods
 			fileStr += values[0] + '|' + (values[1] ? '1' : '0');
 		}
 
-		File.saveContent('modsList.txt', fileStr);
+		File.saveContent(listPath, fileStr);
 		updatedOnState = true;
-		//Log.info('Saved modsList.txt');
 		#end
 	}
 
@@ -337,7 +326,7 @@ class Mods
 						if (stageToCheck.trim().length > 0 && !tempArray.contains(stageToCheck)) {
 							tempArray.push(stageToCheck);
 							stages.push(stageToCheck);
-							stagePaths.push(directory.substr('mods/'.length, directory.length - ('/stages/'.length + 'mods/'.length)));
+							stagePaths.push('');
 						}
 					}
 				}

@@ -1,7 +1,6 @@
 package backend;
 
 import objects.Note;
-import objects.Note;
 import options.VisualsUISubState;
 import options.NotesSubState;
 import online.network.FunkinNetwork;
@@ -89,10 +88,12 @@ class SaveVariables {
 	public var unlockFramerate:Bool = false;
 	public var debugMode(default, set):Bool = false;
 	function set_debugMode(v:Bool) {
+		#if (windows && cpp)
 		if (v && !externs.WinAPI.hasConsole())
 			externs.WinAPI.openConsole();
 		if (!v && externs.WinAPI.hasConsole())
 			externs.WinAPI.closeConsole();
+		#end
 		return debugMode = v;
 	}
 	public var disableReplays:Bool = false;
@@ -292,7 +293,7 @@ class ClientPrefs {
 	public static var defaultButtons:Map<String, Array<FlxGamepadInputID>> = null;
 	public static var defaultMidi:Map<String, Array<Int>> = null;
 
-	public static function resetKeys(type:InputType = null) //Null = both, False = Keyboard, True = Controller
+	public static function resetKeys(type:InputType = null)
 	{
 		type ??= InputType.KEYBOARD | InputType.GAMEPAD | InputType.MIDI;
 
@@ -340,13 +341,11 @@ class ClientPrefs {
 
 	public static function saveSettings() {
 		for (key in Reflect.fields(data)) {
-			//Log.info('saved variable: $key');
 			Reflect.setField(FlxG.save.data, key, Reflect.field(data, key));
 		}
 		#if ACHIEVEMENTS_ALLOWED Achievements.save(); #end
 		FlxG.save.flush();
 
-		//Placing this in a separate save so that it can be manually deleted without removing your Score and stuff
 		var save:FlxSave = new FlxSave();
 		save.bind('controls_v3', CoolUtil.getSavePath());
 		save.data.keyboard = keyBinds;
@@ -376,8 +375,6 @@ class ClientPrefs {
 
 		for (key in Reflect.fields(data)) {
 			if (key != 'gameplaySettings' && Reflect.hasField(FlxG.save.data, key)) {
-				//Log.info('loaded variable: $key');
-				// setProperty calls the setter
 				Reflect.setProperty(data, key, Reflect.field(FlxG.save.data, key));
 			}
 		}
@@ -423,11 +420,9 @@ class ClientPrefs {
 				data.gameplaySettings.set(name, value);
 		}
 
-		//init possibly null data files
 		data.favSongs ??= [];
 		data.hiddenSongs ??= [];
 	
-		// flixel automatically saves your volume!
 		if(FlxG.save.data.volume != null)
 			FlxG.sound.volume = FlxG.save.data.volume;
 		if (FlxG.save.data.mute != null)
@@ -437,7 +432,6 @@ class ClientPrefs {
 		DiscordClient.check();
 		#end
 
-		// controls on a separate save file
 		var save:FlxSave = new FlxSave();
 		save.bind('controls_v3', CoolUtil.getSavePath());
 
@@ -456,25 +450,23 @@ class ClientPrefs {
 			if(save.data.keyboard != null) {
 				var loadedControls:Map<String, Array<FlxKey>> = save.data.keyboard;
 				for (control => keys in loadedControls) {
-					/*if(keyBinds.exists(control))*/ keyBinds.set(control, keys);
+					keyBinds.set(control, keys);
 				}
 			}
 			if(save.data.gamepad != null) {
 				var loadedControls:Map<String, Array<FlxGamepadInputID>> = save.data.gamepad;
 				for (control => keys in loadedControls) {
-					/*if(gamepadBinds.exists(control))*/ gamepadBinds.set(control, keys);
+					gamepadBinds.set(control, keys);
 				}
 			}
 			if(save.data.midi != null) {
 				var loadedControls:Map<String, Array<Int>> = save.data.midi;
 				for (control => keys in loadedControls) {
-					/*if(gamepadBinds.exists(control))*/ midiBinds.set(control, keys);
+					midiBinds.set(control, keys);
 				}
 			}
 			reloadVolumeKeys();
 		}
-
-		//away3d.debug.Debug.active = ClientPrefs.isDebug();
 	}
 
 	public static function getGameplaySetting(name:String, defaultValue:Dynamic = null, ?customDefaultValue:Bool = false):Dynamic {
@@ -497,7 +489,7 @@ class ClientPrefs {
 		if (PlayState.replayData?.gameplay_modifiers != null) {
 			daGameplaySetting = PlayState.replayData?.gameplay_modifiers?.get(name);
 		}
-		return /*PlayState.isStoryMode ? defaultValue : */ (daGameplaySetting != null ? daGameplaySetting : defaultValue);
+		return (daGameplaySetting != null ? daGameplaySetting : defaultValue);
 	}
 
 	public static function reloadVolumeKeys() {
@@ -571,8 +563,6 @@ class ClientPrefs {
 		if (PlayState.instance?.opponentPlayer == null)
 			return getRGBColorDefault();
 		
-		// TODO support seperate mania from both strums
-		// var opKeys = PlayState.instance.opponentPlayer.gameplaySettings.get('mania') ?? (Note.maniaKeys + 'k');
 		return CoolUtil.to2DArrayfrom1D(CoolUtil.asta(PlayState.instance.opponentPlayer.arrowColors.get(Note.maniaKeys + 'k').value), 3);
 	}
 
@@ -593,7 +583,6 @@ class ClientPrefs {
 		if (PlayState.instance?.opponentPlayer == null)
 			return getRGBColorDefault('pixel');
 
-		// var opKeys = PlayState.instance.opponentPlayer.gameplaySettings.get('mania') ?? (Note.maniaKeys + 'k');
 		return CoolUtil.to2DArrayfrom1D(CoolUtil.asta(PlayState.instance.opponentPlayer.arrowColorsPixel.get(Note.maniaKeys + 'k').value), 3);
 	}
 
@@ -608,7 +597,7 @@ class ClientPrefs {
 			return PlayState.instance?.opponentPlayer?.noteSkin ?? defaultData.noteSkin;
 	}
 
-	public static function getArrowRGBCompleteMaps():Array<Map<String, Array<Array<FlxColor>>>> {
+	public static function getArrowRGBCompleteMaps():Array>>> {
 		var copyRGBMap = ClientPrefs.data.arrowRGBMap.copy();
 		copyRGBMap.set('4k', ClientPrefs.data.arrowRGB);
 		var copyRGBPixelMap = ClientPrefs.data.arrowRGBPixelMap.copy();

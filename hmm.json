@@ -23,7 +23,7 @@
     {
       "name": "flixel-addons",
       "type": "haxelib",
-      "version": "3.3.2"
+      "version": "3.2.2"
     },
     {
       "name": "flixel-tools",
@@ -67,7 +67,7 @@
     {
       "name": "colyseus",
       "type": "haxelib",
-      "version": "0.17.3"
+      "version": "0.17.13"
     },
     {
       "name": "colyseus-websocket",
@@ -138,7 +138,7 @@
     {
       "name": "hxvlc",
       "type": "haxelib",
-      "version": "2.0.1"
+      "version": "2.3.0"
     },
     {
       "name": "yagp",
@@ -163,6 +163,16 @@
       "name": "feathersui",
       "type": "haxelib",
       "version": "1.3.1"
+    },
+    {
+      "name": "grig.midi",
+      "type": "haxelib",
+      "version": "0.0.12"
+    },
+    {
+      "name": "extension-androidtools",
+      "type": "haxelib",
+      "version": "1.7.1"
     }
   ]
 }

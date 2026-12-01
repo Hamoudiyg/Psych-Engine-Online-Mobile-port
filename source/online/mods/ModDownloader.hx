@@ -5,6 +5,9 @@ import sys.FileSystem;
 import online.mods.GameBanana;
 import online.http.HTTPClient;
 import sys.io.File;
+#if android
+import mobile.StorageUtil;
+#end
 
 class ModDownloader {
 	public static var downloaders:Array<ModDownloader> = [];
@@ -21,12 +24,16 @@ class ModDownloader {
 	}
 	public var onStatus:DownloaderStatus->Void;
 
-	static var downloadDir:String = openfl.filesystem.File.applicationDirectory.nativePath + "/downloads/";
+	static var downloadDir:String = #if android (StorageUtil.getStorageDirectory() + "downloads/") #else (openfl.filesystem.File.applicationDirectory.nativePath + "/downloads/") #end;
 	var downloadPath:String;
 	var id:String;
 	public var url:String;
 
 	public function new(fileName:String, modURL:String, ?gbMod:GBMod, ?onSuccess:String->Void, ?headers:Map<String, String>, ?ogURL:String) {
+		#if android
+		downloadDir = StorageUtil.getStorageDirectory() + "downloads/";
+		#end
+
 		url = ogURL ?? modURL;
 		id = FileUtils.formatFile(url);
 		downloadPath = downloadDir + id + ".dwl";
@@ -116,7 +123,7 @@ class ModDownloader {
 
 			delete();
 		});
-    }
+	}
 
 	function delete() {
 		downloaders.remove(this);
@@ -134,7 +141,7 @@ class ModDownloader {
 		} catch (_) {}
 	}
 
-    static var allowedMediaTypes:Array<String> = [
+	static var allowedMediaTypes:Array<String> = [
 		"application/zip",
 		"application/zip-compressed",
 		"application/x-zip-compressed",
@@ -142,7 +149,7 @@ class ModDownloader {
 		"application/x-tar",
 		"application/gzip",
 		"application/x-gtar",
-		"application/octet-stream", // unknown files
+		"application/octet-stream",
 		#if RAR_SUPPORTED
 		"application/vnd.rar",
 		"application/x-rar-compressed",
@@ -151,6 +158,8 @@ class ModDownloader {
 	];
 
 	public static function isMediaTypeAllowed(file:String) {
+		if (file == null)
+			return false;
 		file = file.trim();
 		for (item in allowedMediaTypes) {
 			if (file == item)
@@ -168,6 +177,9 @@ class ModDownloader {
 	}
 
 	public static function checkDeleteDlDir() {
+		#if android
+		downloadDir = StorageUtil.getStorageDirectory() + "downloads/";
+		#end
 		if (FileSystem.exists(downloadDir)) {
 			FileUtils.removeFiles(downloadDir);
 		}

@@ -12,11 +12,13 @@ class NetworkClient {
 	@:unreflective
 	public static var client:Client;
 	public static var room:Room<NetworkSchema>;
-    public static var connecting:Bool = false;
+	public static var connecting:Bool = false;
 
 	public static function leave() {
 		if (room != null) {
-			room.leave();
+			try {
+				room.leave();
+			} catch (_) {}
 			room = null;
 		}
 		client = null;
@@ -25,7 +27,7 @@ class NetworkClient {
 
 	public static function connect() {
 		if (connecting || NetworkClient.room != null)
-            return;
+			return;
 
 		GameClient.asyncUpdateAddresses();
 
@@ -39,27 +41,26 @@ class NetworkClient {
 				"networkToken" => Auth.authToken,
 			], NetworkSchema, (err, room) -> {
 				joinCallback(err, room);
-            });
+			});
 		}, (exc) -> {
 			connecting = false;
-            Log.error(exc);
+			Log.error(exc);
 		});
-    }
+	}
 
 	static function joinCallback(err:Error, room:Room<NetworkSchema>, ?reconnect:Bool = false) {
 		connecting = false;
 		NetworkClient.room = null;
-        if (err != null) {
+		if (err != null) {
 			Waiter.putPersist(() -> {
 				ChatTab.addMessage('Failed to connect to the network chatroom! (Reopen this tab to try again)');
 			});
-            //Log.error(err);
-            return;
-        }
+			return;
+		}
 
 		Waiter.putPersist(() -> {
 			ChatTab.addMessage('Connected to the network chatroom!');
-        });
+		});
 
 		NetworkClient.room = room;
 
@@ -120,9 +121,9 @@ class NetworkClient {
 				if (code == 524)
 					return;
 				Alert.alert("Network Room error!", "room.onError: " + ShitUtil.prettyStatus(code) + "\n" + ShitUtil.readableError(e));
-            }, e -> {
+			}, e -> {
 				Log.error(e);
-            });
+			});
 		}
 
 		room.onLeave += (code) -> {
@@ -133,8 +134,13 @@ class NetworkClient {
 					ChatTab.addMessage('Disconnected from the chatroom');
 				});
 
-				var recToken = NetworkClient.room.reconnectionToken;
+				var recToken = NetworkClient.room?.reconnectionToken;
 				NetworkClient.room = null;
+
+				if (recToken == null) {
+					connecting = false;
+					return;
+				}
 
 				Thread.safeCatch(() -> {
 					Log.info("Left/Kicked from the Network room!");
@@ -156,6 +162,6 @@ class NetworkClient {
 
 		room.send('loggedMessagesAfter', ChatTab.lastLogDate);
 
-        Log.info("Joined Network Room!");
-    }
+		Log.info("Joined Network Room!");
+	}
 }

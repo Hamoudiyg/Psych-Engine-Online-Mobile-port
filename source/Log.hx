@@ -39,7 +39,11 @@ class Log {
     }
 
     static function println(obj:Dynamic, ?color:FlxColor) {
+        #if android
+        trace(Std.string(obj));
+        #else
         Sys.println(toANSIFormattedString(Std.string(obj), color));
+        #end
     }
 
     // message formatado
@@ -60,7 +64,6 @@ class Log {
 		}
 
         return Std.string(exc);
-		// return '${Std.string(exc)}\n${CallStack.toString(CallStack.exceptionStack(true))}';
     }
 
     static function joinNotNulls(a:Dynamic, b:Dynamic) {
@@ -82,7 +85,6 @@ class Log {
 }
 
 enum abstract LogColor(UInt) from UInt to UInt {
-    // SUCCESS = 0xccff33; maybe just use INFO to not overcomplicate
     var INFO:UInt = 0x44aaee;
     var WARNING:UInt = 0xffd755;
     var ERROR:UInt = 0xff3366;

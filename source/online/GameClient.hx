@@ -26,7 +26,7 @@ import io.colyseus.Room;
 typedef Error = #if (colyseus < "0.15.3") io.colyseus.error.MatchMakeError #else io.colyseus.error.HttpException #end;
 
 class GameClient {
-    public static var client:Client;
+	public static var client:Client;
 	public static var room(default, set):Room<online.backend.schema.Room>;
 	static function set_room(v:Room<online.backend.schema.Room>) {
 		callbacks = v == null ? null : Callbacks.get(v);
@@ -38,21 +38,11 @@ class GameClient {
 	public static var reconnecting:Bool = false;
 	public static var rpcClientRoomID:String;
 
-	/**
-	 * the game server address that the player set, if the player has set nothing then it returns `serverAddresses[0]`
-	 */
 	public static var serverAddress(get, set):String;
-
-	/**
-	 * the network server address that the player set, if the player has set nothing then it returns `serverAddresses[0]`
-	 */
 	public static var networkServerAddress(get, set):String;
 
-	/**
-	 * server list retrieved from github every launch
-	 */
 	@:unreflective
-	public static var serverAddresses(default, null):Array<String> = [];
+	public static var serverAddresses(default, null):Array<String> = ["wss://funkin.sniro.boo"];
 
 	public static function createRoom(address:String, ?onJoin:(err:Dynamic)->Void) {
 		if (reconnecting)
@@ -69,12 +59,12 @@ class GameClient {
 
 			client.create("room", getOptions(true, address), online.backend.schema.Room, (err, room) -> _onJoin(err, room, true, address, onJoin));
 		}, (exc) -> {
-			onJoin(exc);
+			if (onJoin != null) onJoin(exc);
 			LoadingScreen.toggle(false);
 			Log.error(exc);
 			Alert.alert("Failed to connect!", exc.details());
 		});
-    }
+	}
 
 	public static function joinRoom(roomSecret:String, ?onJoin:(err:Dynamic)->Void) {
 		if (reconnecting)
@@ -99,18 +89,18 @@ class GameClient {
 
 			client.joinById(roomID, getOptions(false, roomAddress), online.backend.schema.Room, (err, room) -> _onJoin(err, room, false, roomAddress, onJoin));
 		}, (exc) -> {
-			onJoin(exc);
+			if (onJoin != null) onJoin(exc);
 			LoadingScreen.toggle(false);
 			Log.error(exc);
 			Alert.alert("Failed to connect!", exc.toString());
 		});
-    }
+	}
 
 	private static function _onJoin(err:Error, room:Room<online.backend.schema.Room>, isHost:Bool, address:String, ?onJoin:(err:Dynamic)->Void) {
 		if (err != null) {
 			Log.error(err.code + " - " + err.message);
 			Alert.alert("Couldn't connect!", "JOIN ERROR: " + ShitUtil.prettyStatus(err.code) + "\n" + ShitUtil.readableError(err.message));
-			onJoin(err);
+			if (onJoin != null) onJoin(err);
 			leaveRoom();
 			LoadingScreen.toggle(false);
 			if (err.code == 5003)
@@ -151,12 +141,11 @@ class GameClient {
 
 		Waiter.putPersist(() -> {
 			var tries = 50;
-			// great stuff colyseus
 			while (getPlayerSelf() == null) {
 				Log.infoTrace(getPlayerSelf() == null);
 				if (tries-- < 0) {
 					Alert.alert("Couldn't connect!", "Client couldn't receive server's state data!");
-					onJoin(new Error(-1, 'no state data'));
+					if (onJoin != null) onJoin(new Error(-1, 'no state data'));
 					leaveRoom();
 					LoadingScreen.toggle(false);
 					return;
@@ -172,11 +161,7 @@ class GameClient {
 				onJoin(null);
 		});
 
-		//maybe just make it global
-		//if (address.contains(".onrender.com")) {
-		//	Log.trace("onrender server detected");
 		Waiter.pingServer = address;
-		//}
 	}
 
 	public static function reconnect(?debugReconnectDelay:Float = 0) {
@@ -235,7 +220,7 @@ class GameClient {
 				}
 				catch (exc) {
 					Waiter.putPersist(() -> {
-						Alert.alert("Critically failed to reconnect!", "RECONNECT ERROR: " + ShitUtil.prettyStatus(err.code) + " - " + ShitUtil.readableError(err.message));
+						Alert.alert("Critically failed to reconnect!", "RECONNECT ERROR: " + ShitUtil.prettyStatus(err?.code ?? -1) + " - " + ShitUtil.readableError(err?.message ?? Std.string(exc)));
 					});
 					leaveRoom();
 				}
@@ -305,14 +290,12 @@ class GameClient {
 			GameClient.room = null;
 			GameClient.address = null;
 			GameClient.rpcClientRoomID = null;
-
-			//Downloader.cancelAll();
-        });
+		});
 	}
 
-    public static inline function isConnected() {
+	public static inline function isConnected() {
 		return client != null || reconnecting;
-    }
+	}
 
 	public static function initStateListeners(state:FlxState, listenersCallback:Void->Void) {
 		addListenersState = state;
@@ -325,8 +308,6 @@ class GameClient {
 
 	@:access(io.colyseus.Room.onMessageHandlers)
 	public static function clearOnMessage() {
-		// clear waiter queue to avoid tasks that want to access stuff from the previous state
-		// and then lead to a crash
 		Waiter.clearStateQueue();
 
 		if (!GameClient.isConnected() || GameClient.room?.onMessageHandlers == null)
@@ -347,12 +328,8 @@ class GameClient {
 				continue;
 
 			clearCallbacks(player);
-			// clearCallbacks(player.arrowColors);
-			// clearCallbacks(player.arrowColorsPixel);
 		}
 		clearCallbacks(GameClient.room.state);
-		// clearCallbacks(GameClient.room.state, "diffList");
-		// clearCallbacks(GameClient.room.state, "gameplaySettings");
 		
 		ChatBox.tryRegisterLogs();
 
@@ -541,6 +518,8 @@ class GameClient {
 
 	public static function addressToUrl(?address:Null<String>) {
 		var copyAddress = address ?? GameClient.serverAddress;
+		if (copyAddress == null || copyAddress.trim() == "")
+			copyAddress = "wss://funkin.sniro.boo";
 		if (copyAddress.startsWith("wss://")) {
 			copyAddress = "https://" + copyAddress.substr("wss://".length);
 		}
@@ -596,10 +575,10 @@ class GameClient {
 		}, _ -> {});
 	}
 
-	private static var ratingsData:Array<Rating> = Rating.loadDefault(); // from PlayState
+	private static var ratingsData:Array<Rating> = Rating.loadDefault();
 
 	public static function getPlayerAccuracyPercent(player:Player) {
-		var totalPlayed = player.sicks + player.goods + player.bads + player.shits + player.misses; // all the encountered notes
+		var totalPlayed = player.sicks + player.goods + player.bads + player.shits + player.misses;
 		var totalNotesHit = 
 			(player.sicks * ratingsData[0].ratingMod) + 
 			(player.goods * ratingsData[1].ratingMod) + 
@@ -695,6 +674,8 @@ class GameClient {
 	}
 
 	public static function getDefaultServer() {
+		if (serverAddresses == null || serverAddresses.length == 0)
+			return "wss://funkin.sniro.boo";
 		return serverAddresses[0];
 	}
 	
@@ -721,13 +702,24 @@ class GameClient {
 				url = "https://codeberg.org/Snirozu/Funkin-Psych-Online/raw/branch/main/server_addresses.txt";
 			default:
 		}
+		if (url == '') {
+			if (serverAddresses == null || serverAddresses.length == 0)
+				serverAddresses = ["wss://funkin.sniro.boo"];
+			FunkinNetwork.client = new HTTPHandler(GameClient.addressToUrl(networkServerAddress));
+			return;
+		}
 		var http = new haxe.Http(url);
 		http.onData = function(data:String) {
 			GameClient.serverAddresses = [];
 			for (address in data.split(',')) {
-				GameClient.serverAddresses.push(address.trim());
-				hasAddresses = true;
+				var trimmed = address.trim();
+				if (trimmed.length > 0) {
+					GameClient.serverAddresses.push(trimmed);
+					hasAddresses = true;
+				}
 			}
+			if (GameClient.serverAddresses.length == 0)
+				GameClient.serverAddresses = ["wss://funkin.sniro.boo"];
 		}
 		http.onError = function(error) {
 			GameClient.serverAddresses = ["wss://funkin.sniro.boo"];

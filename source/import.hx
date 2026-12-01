@@ -22,6 +22,10 @@ import flxanimate.FlxAnimate;
 import lumod.Lumod;
 #end
 
+#if android
+import mobile.StorageUtil;
+#end
+
 import backend.Paths;
 import backend.Controls;
 import backend.CoolUtil;
