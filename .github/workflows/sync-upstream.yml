@@ -1,0 +1,29 @@
+name: Sync Upstream to Main
+
+on:
+  schedule:
+    # يعمل تلقائياً كل 6 ساعات لفحص التحديثات
+    - cron: '0 */6 * * *'
+  workflow_dispatch: # يتيح لك تشغيله يدوياً في أي وقت من تبويب Actions
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Sync with upstream
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/Snirozu/Funkin-Psych-Online.git
+          git fetch upstream main
+          git merge --ff-only upstream/main
+          git push origin main
